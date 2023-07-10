@@ -1,3 +1,11 @@
+### Einleitung
+Folgend findest du wie besprochen eine kleine Aufgabe, die eine unserer realen Herausforderungen zeigt.
+
+Bei der Umsetzung haben wir dir bewusst alles offen gehalten. Damit es für dich nicht ausartet solltest du nicht mehr als 2-4h dafür investieren.
+Bei der Aufgabe geht es primär darum, dass wir zusammen ins Review gehen können, damit wir uns noch besser kennenlernen.
+
+Solltest du noch Fragen haben dann melde dich bitte gerne!
+
 ### Vermittlernummern (VNR)
 Die Gesellschaften vergeben eindeutige Nummern an die Makler, um Verträge und andere
 Korrespondenzen zuordnen zu können.
