@@ -79,6 +79,10 @@ Als Zusatz würden wir gerne, dass die Aufgabe mit Hilfe eine Frameworks erledig
 Hierbei kannst du dich direkt mit Composer und Migrations beschäftigen.
 Welches von den aktuellen Frameworks du nutzt ist dabei dir überlassen.
 
+Neben der eigentlichn Umsetzung würden wir uns freuen, wenn du uns auch, wenn
+vllt. auch nur stichpunktartig, an deinen Gedanken zur Lösungsfindung teilhaben
+lässt.
+
 ### Beispielszenario
 Wir haben in der Datenbank zu dem Makler Max Mustermann und der Gesellschaft Ideal
 die Vermittlernummer „006674BA23“ hinterlegt.
