@@ -27,18 +27,21 @@ Die Formate sind dabei von Gesellschaft zu Gesellschaft unterschiedlich (siehe B
 
 ### Aufgabe:
 Benötigt wird eine Komponente, die eine der Nummern und die zugehörige Gesellschaft
-angegeben bekommt und daraufhin den richtigen Eintrag in der Datenbank ermittelt. Der
-Eintrag in der Datenbank **kann in jedem dieser Formate** sein. Dh. Eine Normalform in
-der Datenbank nehmen wir für diese Aufgabe als nicht praktikabel an. Der Hintergrund ist
-dabei zum Einen, dass zum Zeitpunkt der Anlage der Vermittlernummer keine bzw. nicht
-alle Formate bekannt sind und zum Zweiten, dass die Aufgabe dann einfach interessanter
-ist :)
+angegeben bekommt und daraufhin den richtigen Eintrag in der Datenbank
+ermittelt. Der Eintrag in der Datenbank kann in **jedem beliebigen der
+Formate** vorliegen, die zu der jeweiligen Gesellschaft gehören.
+
+Das heißt, dass wir eine Normalform in der Datenbank für diese Aufgabe als
+nicht praktikabel ansehen. Hintergrund ist zum Einen, dass es zwar nur eine
+endlich Anzahl an Formaten je Gesellschaft gibt, wir das spezifische Format zum
+Zeitpunkt der Anlage der Vermittlernummer aber nicht zwangsweise kennen. Und
+zum Anderen natürlich, dass die Aufgabe dann einfach interessanter ist. :)
 
 Zum Zeitpunkt des Imports ist uns die Gesellschaft und die importierte Vermittlernummer
 bekannt.
 
-Die Komponente liefert uns daraufhin, wenn vorhanden, den User-Eintrag aus der
-Datenbank.
+Die Komponente soll uns daraufhin, wenn vorhanden, den User-Eintrag aus der
+Datenbank liefern.
 
 Die Datenbank sieht grob so aus:
 - Wir haben Gesellschaften, Makler und Vermittlernummern.
