@@ -1,10 +1,10 @@
 ### Einleitung
-Folgend findest du wie besprochen eine kleine Aufgabe, die eine unserer realen Herausforderungen zeigt.
+Folgend findest du, wie besprochen, eine kleine Aufgabe, die eine unserer realen Herausforderungen zeigt.
 
-Bei der Umsetzung haben wir dir bewusst alles offen gehalten. Damit es für dich nicht ausartet solltest du nicht mehr als 2-4h dafür investieren.
+Damit es für dich nicht ausartet, solltest du nicht mehr als 2-4h dafür investieren.
 Bei der Aufgabe geht es primär darum, dass wir zusammen ins Review gehen können, damit wir uns noch besser kennenlernen.
 
-Solltest du noch Fragen haben dann melde dich bitte gerne!
+Solltest du noch Fragen haben, dann melde dich bitte gerne!
 
 ### Vermittlernummern (VNR)
 Die Gesellschaften vergeben eindeutige Nummern an die Makler, um Verträge und andere
@@ -44,7 +44,7 @@ Die Komponente soll uns daraufhin, wenn vorhanden, den User-Eintrag aus der
 Datenbank liefern.
 
 Die Datenbank sieht grob so aus:
-- Wir haben Gesellschaften, Makler und Vermittlernummern.
+- Wir haben Gesellschaften, Makler (unsere User) und Vermittlernummern.
 - Ein Makler hat mehrere Vermittlernummern.
 - Ein Makler kann auch zu einer Gesellschaft verschiedene Nummern haben.
 
@@ -61,7 +61,7 @@ Ein paar Beispiele zu den Formaten (ähnliche Fälle in der Realität).
 - Q412548787
 - 412548787
 
-**Axa Versicherung**
+**AXA Versicherung**
 - 15154184714-000
 - 15154184714
 - 99/15154184714
@@ -77,12 +77,16 @@ Ein paar Beispiele zu den Formaten (ähnliche Fälle in der Realität).
 - 54501-R784
 - 54501784
 
-
-Als Zusatz würden wir gerne, dass die Aufgabe mit Hilfe eine Frameworks erledigt wird.
+Bitte nutze für die Umsetzung ein aktuelles PHP Framework deiner Wahl.
 Hierbei kannst du dich direkt mit Composer und Migrations beschäftigen.
-Welches von den aktuellen Frameworks du nutzt ist dabei dir überlassen.
 
-Neben der eigentlichn Umsetzung würden wir uns freuen, wenn du uns auch, wenn
+Bitte beachte bei der Umsetzung folgende Punkte:
+- Das Projekt sollte im Docker Container laufen (inkl. docker-compose.yml).
+- Im Projekt sollte es ein Make oder Just File geben mit dem wir das Projekt einfach aufsetzen können (make new).
+- Achte auf saubere und gut dokumentierte Schnittstellen!
+- Gib uns ein paar kurze Hinweise in der Readme wie wir dein Projekt testen können.
+
+Neben der eigentlichen Umsetzung würden wir uns freuen, wenn du uns auch, wenn
 vllt. auch nur stichpunktartig, an deinen Gedanken zur Lösungsfindung teilhaben
 lässt.
 
@@ -95,4 +99,4 @@ Die Komponente soll dann also auf die Frage, welchem Makler die Vermittlernummer
 „6674-BA23“ bei der Ideal-Versicherung gehört mit dem Eintrag (Max, Mustermann)
 antworten.
 
-Analog dazu dann die anderen Beispiele zu den Formaten der Gesellschaften
+Analog dazu dann die anderen Beispiele zu den Formaten der Gesellschaften.
