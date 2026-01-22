@@ -81,10 +81,9 @@ Bitte nutze für die Umsetzung ein aktuelles PHP Framework deiner Wahl.
 Hierbei kannst du dich direkt mit Composer und Migrations beschäftigen.
 
 Bitte beachte bei der Umsetzung folgende Punkte:
-- Das Projekt sollte im Docker Container laufen (inkl. docker-compose.yml).
-- Im Projekt sollte es ein Make oder Just File geben mit dem wir das Projekt einfach aufsetzen können (make new).
-- Achte auf saubere und gut dokumentierte Schnittstellen!
-- Gib uns ein paar kurze Hinweise in der Readme wie wir dein Projekt testen können.
+- Es soll ein Docker-Setup vorhanden sein.
+- Gib uns in der Readme ein paar kurze Hinweise, wie wir dein Projekt testen und aufsetzen können.
+- Achte im Code auf saubere Schnittstellen und eine nachvollziehbare Architektur.
 
 Neben der eigentlichen Umsetzung würden wir uns freuen, wenn du uns auch, wenn
 vllt. auch nur stichpunktartig, an deinen Gedanken zur Lösungsfindung teilhaben
