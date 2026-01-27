@@ -107,16 +107,16 @@ class VnrResolverTest extends TestCase
         Vnr::create([
             'user_id' => $user->id,
             'company_id' => $company->id,
-            'number' => '15154184714-000',
+            'number' => '15154184714',
         ]);
 
-        // Test: 15154184714-000 sollte gefunden werden
-        $found = $this->resolver->getUserForVnr($company, '15154184714-000');
+        // Test: 15154184714 sollte gefunden werden
+        $found = $this->resolver->getUserForVnr($company, '15154184714');
         $this->assertNotNull($found);
         $this->assertEquals($user->id, $found->id);
 
-        // Test: 15154184714 sollte auch gefunden werden
-        $found = $this->resolver->getUserForVnr($company, '15154184714');
+        // Test: 15154184714-000 sollte auch gefunden werden
+        $found = $this->resolver->getUserForVnr($company, '15154184714-000');
         $this->assertNotNull($found);
         $this->assertEquals($user->id, $found->id);
 

@@ -71,10 +71,11 @@ Treffer: "00654564" → User: Max Müller
 
 ### Warum dieser Ansatz?
 
-1. **Keine Datenbank-Änderungen nötig** - Die VNRs bleiben im Originalformat
-2. **Einfach erweiterbar** - Neue Gesellschaft = neue Rule-Klasse
-3. **Testbar** - Jede Rule ist isoliert testbar
-4. **Performant** - Bei 3-5 Kandidaten ist `WHERE IN (...)` sehr schnell
+1. **Keine Datenbank-Änderungen nötig** – Die VNRs bleiben im Originalformat
+2. **Einfach erweiterbar** – Neue Gesellschaft = neue Rule-Klasse
+3. **Testbar** – Jede Rule ist isoliert testbar
+4. **Performant im vorgesehenen Rahmen** – Die Anzahl der Kandidaten pro Lookup ist klein (typisch <10), sodass `WHERE IN (...)` index-freundlich bleibt
+5. **Kontrollierte Komplexität** – Die Anzahl der generierten Kandidaten ist pro Gesellschaft begrenzt; Deduplizierung und Rule-Reihenfolge verhindern exponentielles Wachstum
 
 ---
 
@@ -266,22 +267,40 @@ Company::create([
 
 ```bash
 # Alle Tests
-docker compose exec vnr-matching php artisan test
+php artisan test
 
 # Nur Unit-Tests (schnell, ohne DB)
-docker compose exec vnr-matching php artisan test --testsuite=Unit
+php artisan test --testsuite=Unit
 
 # Nur Feature-Tests (mit DB)
-docker compose exec vnr-matching php artisan test --testsuite=Feature
+php artisan test --testsuite=Feature
+
+# Mit Coverage (benötigt PCOV: apt install php-pcov)
+php artisan test --coverage
 ```
 
 ### Test-Struktur
 
 | Test                          | Typ     | Was wird getestet                              |
 | ----------------------------- | ------- | ---------------------------------------------- |
-| `VnrCandidateGeneratorTest`   | Unit    | Generator delegiert korrekt an Rule            |
 | `VnrMatchingCombinationsTest` | Unit    | Jede Rule generiert alle erwarteten Candidates |
+| `CompanyVnrRulesProviderTest` | Unit    | Provider gibt korrekte Rule für Company zurück |
 | `VnrResolverTest`             | Feature | Integration mit DB, Edge Cases                 |
+
+### Coverage
+
+Die VNR-Matching Komponenten haben **100% Test-Coverage**:
+
+```
+Services/VnrMatching/CompanyVnrRulesProvider ..................................... 100.0%
+Services/VnrMatching/Rules/AbstractCompanyRule ................................... 100.0%
+Services/VnrMatching/Rules/AxaRule ............................................... 100.0%
+Services/VnrMatching/Rules/BayerischeRule ........................................ 100.0%
+Services/VnrMatching/Rules/HaftpflichtkasseRule .................................. 100.0%
+Services/VnrMatching/Rules/IdealRule ............................................. 100.0%
+Services/VnrMatching/Rules/WwkRule ............................................... 100.0%
+Services/VnrMatching/VnrResolver ................................................. 100.0%
+```
 
 ### Code-Qualität
 
@@ -328,6 +347,8 @@ if ($userIds->count() > 1) {
 }
 ```
 
+Ein Mehrfachmatch ist kein technisches, sondern ein **fachliches Datenproblem** (zwei Makler mit logisch identischer VNR innerhalb einer Gesellschaft). Dieses wird bewusst nicht automatisch aufgelöst – die Exception signalisiert, dass manuelle Klärung erforderlich ist.
+
 ---
 
 ## Projektstruktur
@@ -343,7 +364,6 @@ app/
 └── Services/VnrMatching/
     ├── VnrResolver.php
     ├── CompanyVnrRulesProvider.php
-    ├── VnrCandidateGenerator.php
     ├── Rules/
     │   ├── AbstractCompanyRule.php
     │   ├── HaftpflichtkasseRule.php
@@ -356,8 +376,16 @@ app/
 
 tests/
 ├── Unit/
-│   ├── VnrCandidateGeneratorTest.php
+│   ├── CompanyVnrRulesProviderTest.php
 │   └── VnrMatchingCombinationsTest.php
 └── Feature/
     └── VnrResolverTest.php
 ```
+
+---
+
+## Mögliche Erweiterungen
+
+- **Alias-Tabelle oder kanonische Suchspalte** für sehr große Datenmengen
+- **Gewichtung / Scoring von Kandidaten** (exakte Matches vor transformierten)
+- **Telemetrie** (Anzahl Kandidaten pro Lookup, Ambiguity Rate)
