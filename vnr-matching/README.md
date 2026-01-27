@@ -5,6 +5,7 @@ Eine Laravel-Komponente zur Auflösung von Vermittlernummern (VNR) über verschi
 ## Inhaltsverzeichnis
 
 - [Problemstellung](#problemstellung)
+- [Datenmodell](#datenmodell)
 - [Lösungsansatz](#lösungsansatz)
 - [Architektur](#architektur)
 - [Installation & Setup](#installation--setup)
@@ -30,29 +31,50 @@ Versicherungsgesellschaften vergeben Vermittlernummern an Makler. Diese VNRs kö
 
 ---
 
+## Datenmodell
+
+```
+┌──────────────────┐       ┌──────────────────┐       ┌──────────────────┐
+│      users       │       │       vnrs       │       │    companies     │
+├──────────────────┤       ├──────────────────┤       ├──────────────────┤
+│ id               │◄──────│ user_id          │       │ id               │
+│ first_name       │       │ company_id       │──────►│ name             │
+│ last_name        │       │ number           │       │ slug             │
+│ email            │       │                  │       │                  │
+└──────────────────┘       └──────────────────┘       └──────────────────┘
+                           UNIQUE(company_id, number)
+```
+
+- Ein **User** kann mehrere VNRs bei verschiedenen Companies haben
+- Eine **VNR** gehört genau einem User und einer Company
+- Pro Company ist jede VNR eindeutig (Unique-Constraint)
+
+---
+
 ## Lösungsansatz
 
 ### Kandidaten-Generierung (On-the-fly)
 
-Statt einer Match-Keys-Tabelle generieren wir zur Laufzeit alle möglichen Varianten der eingegebenen VNR:
+Jede Gesellschaft hat eine eigene Rule-Klasse, die aus einem Input alle möglichen Varianten generiert:
 
 ```
-Input: "6674-BA23"
+Input: "654-564"
      ↓
-Kandidaten: ["6674-BA23", "6674BA23", "006674BA23", "0006674BA23", ...]
+HaftpflichtkasseRule::generateCandidates()
      ↓
-SQL: SELECT * FROM vnrs
-     WHERE company_id = ? AND number IN (kandidaten)
+Kandidaten: ["654-564", "654564", "00654564"]
      ↓
-Treffer: "006674BA23" → User: Max Mustermann
+SQL: SELECT * FROM vnrs WHERE company_id = ? AND number IN (kandidaten)
+     ↓
+Treffer: "00654564" → User: Max Müller
 ```
 
 ### Warum dieser Ansatz?
 
 1. **Keine Datenbank-Änderungen nötig** - Die VNRs bleiben im Originalformat
-2. **Flexibel erweiterbar** - Neue Formate = neue Rule-Klasse + Config
+2. **Einfach erweiterbar** - Neue Gesellschaft = neue Rule-Klasse
 3. **Testbar** - Jede Rule ist isoliert testbar
-4. **Performant genug** - Bei 5-20 Kandidaten ist `WHERE IN (...)` schnell
+4. **Performant** - Bei 3-5 Kandidaten ist `WHERE IN (...)` sehr schnell
 
 ---
 
@@ -61,55 +83,43 @@ Treffer: "006674BA23" → User: Max Mustermann
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                        VnrResolver                               │
-│  - resolve(Company $company, string $inputVnr): ?User           │
+│  - getMatchForVnr(Company, inputVnr): ?Vnr                       │
+│  - getUserForVnr(Company, inputVnr): ?User                       │
 └─────────────────────────────────────────────────────────────────┘
                               │
-              ┌───────────────┼───────────────┐
-              ▼                               ▼
-┌─────────────────────────┐     ┌─────────────────────────────────┐
-│ CompanyVnrRulesProvider │     │    VnrCandidateGenerator        │
-│ - for(Company): Rule[]  │     │ - generateCandidates(): array   │
-└─────────────────────────┘     └─────────────────────────────────┘
-              │                               │
-              ▼                               │
-┌─────────────────────────┐                   │
-│    VnrRulesFactory      │                   │
-│ - createFromConfig()    │                   │
-└─────────────────────────┘                   │
-              │                               │
-              ▼                               ▼
+                              ▼
+              ┌─────────────────────────┐
+              │ CompanyVnrRulesProvider │
+              │ - getRuleForCompany()   │
+              └─────────────────────────┘
+                              │
+                              ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                         Rule Interface                           │
-│  - generate(string $normalized): array                          │
-│  - priority(): int                                              │
+│                    AbstractCompanyRule                           │
+│  - generateCandidates(string $vnr): array  [abstract]           │
+│  - normalize(string $vnr): string          [protected]          │
 ├─────────────────────────────────────────────────────────────────┤
-│ AllowLeadingZeros │ AllowDashRemoval │ AllowDashAfterChars      │
-│ OptionalPrefix    │ OptionalSuffix   │ RemoveCharacter          │
+│ HaftpflichtkasseRule │ WwkRule │ AxaRule │ IdealRule │ BayerischeRule │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ### Komponenten
 
-| Klasse                    | Verantwortung                                                      |
-| ------------------------- | ------------------------------------------------------------------ |
-| `VnrResolver`             | Orchestriert den Lookup, prüft auf Multi-Match                     |
-| `CompanyVnrRulesProvider` | Lädt Rules für eine Company aus der Config                         |
-| `VnrRulesFactory`         | Konvertiert Config-Array → Rule-Objekte, sortiert nach Priority    |
-| `VnrCandidateGenerator`   | Wendet Rules kumulativ an, Set-basierte Dedupe, max. 50 Kandidaten |
-| `Rule` (Interface)        | Definiert `generate()` und `priority()`                            |
+| Klasse                    | Verantwortung                                                  |
+| ------------------------- | -------------------------------------------------------------- |
+| `VnrResolver`             | Orchestriert den Lookup, prüft auf Multi-Match                 |
+| `CompanyVnrRulesProvider` | Mappt Company-Slug → Rule-Klasse                               |
+| `AbstractCompanyRule`     | Basisklasse mit `normalize()`, abstract `generateCandidates()` |
 
-### Rule-Prioritäten
+### Company-spezifische Rules
 
-Die Reihenfolge der Rules ist wichtig - z.B. muss Leading-Zeros-Padding _nach_ Dash-Entfernung passieren:
-
-| Rule                | Priority | Grund                                   |
-| ------------------- | -------- | --------------------------------------- |
-| RemoveCharacter     | 10       | Ändert Zeichenanzahl                    |
-| AllowDashRemoval    | 20       | Ändert Zeichenanzahl                    |
-| AllowDashAfterChars | 20       | Ändert Zeichenanzahl                    |
-| OptionalPrefix      | 30       | Ändert Länge                            |
-| OptionalSuffix      | 30       | Ändert Länge                            |
-| AllowLeadingZeros   | **99**   | Muss zuletzt - Padding auf finale Länge |
+| Rule                   | Logik                                                 |
+| ---------------------- | ----------------------------------------------------- |
+| `HaftpflichtkasseRule` | `00`-Prefix, Dash nach 3 Zeichen (schließen sich aus) |
+| `WwkRule`              | Optionaler `Q`-Prefix                                 |
+| `AxaRule`              | `99/`-Prefix, `-000`-Suffix (schließen sich aus)      |
+| `IdealRule`            | `00`-Prefix, Dash vor erstem Buchstaben               |
+| `BayerischeRule`       | Optionaler Dash, optionales `R` an Position 5         |
 
 ---
 
@@ -120,53 +130,25 @@ Die Reihenfolge der Rules ist wichtig - z.B. muss Leading-Zeros-Padding _nach_ D
 - **Docker Desktop** inkl. Docker Compose
 - **WSL2** (unter Windows) mit Ubuntu
 
-### Docker-Setup
-
-Das Projekt verwendet eine eigene Docker-Konfiguration mit drei Containern:
-
-| Container      | Image              | Funktion              |
-| -------------- | ------------------ | --------------------- |
-| `vnr-matching` | php:8.4-fpm-alpine | PHP-FPM für Laravel   |
-| `nginx`        | nginx:alpine       | Webserver (Port 80)   |
-| `composer`     | composer:2         | Dependency Management |
-
-#### Warum kein Laravel Sail?
-
-Das offizielle `laravelsail/php84-composer` Image hatte zum Zeitpunkt der Entwicklung Kompatibilitätsprobleme mit PHP 8.4. Die Container starteten, aber `php artisan` Befehle schlugen fehl. Die Lösung war ein eigenes Setup mit:
-
-- `php:8.4-fpm-alpine` - Schlankes PHP-FPM Image
-- `nginx:alpine` - Separater Webserver (Sail nutzt intern einen anderen Ansatz)
-- `composer:2` - Dedizierter Container für Composer-Befehle
-
-Die Nginx-Konfiguration liegt unter `.docker/nginx/default.conf`.
-
 ### Projekt aufsetzen
 
 ```bash
 cd vnr-matching
 
-# Abhängigkeiten installieren
+# Container starten und Abhängigkeiten installieren
+docker compose up -d
 docker compose run --rm composer install
 
-# Environment kopieren
+# Environment Setup
 cp .env.example .env
 
-# SQLite-Datenbank anlegen
+# Datenbank initialisieren
 touch database/database.sqlite
+docker compose exec vnr-matching php artisan migrate:fresh --seed
 
-# Container starten
-docker compose up -d
-
-# Migrationen und Seeding
-docker compose exec vnr-matching php artisan migrate --seed
-```
-
-### Environment (.env)
-
-```env
-APP_NAME="VNR Matching"
-DB_CONNECTION=sqlite
-DB_DATABASE=/var/www/html/database/database.sqlite
+# Funktionalität testen
+docker compose exec vnr-matching php artisan test
+docker compose exec vnr-matching php artisan vnr:resolve 1 "654-564"
 ```
 
 ---
@@ -177,21 +159,50 @@ DB_DATABASE=/var/www/html/database/database.sqlite
 
 ```bash
 # Syntax: vnr:resolve {companyId} {inputVnr}
-docker compose exec vnr-matching php artisan vnr:resolve 4 "6674-BA23"
+docker compose exec vnr-matching php artisan vnr:resolve 1 "654-564"
 ```
 
 **Ausgabe:**
 
 ```
-Searching for VNR '6674-BA23' in company: Ideal Versicherung
+Searching for VNR '654-564' in company: Haftpflichtkasse Darmstadt
 
 ✓ User found!
+  Matched VNR in DB: 00654564
 
 +----+------------+-----------+-------------------------+
 | ID | First Name | Last Name | Email                   |
 +----+------------+-----------+-------------------------+
 | 1  | Max        | Müller    | max.mueller@example.com |
 +----+------------+-----------+-------------------------+
+```
+
+### Beispiel-Commands
+
+```bash
+# Haftpflichtkasse (Company 1)
+docker compose exec vnr-matching php artisan vnr:resolve 1 "654564"
+docker compose exec vnr-matching php artisan vnr:resolve 1 "00654564"
+docker compose exec vnr-matching php artisan vnr:resolve 1 "654-564"
+
+# WWK (Company 2)
+docker compose exec vnr-matching php artisan vnr:resolve 2 "412548787"
+docker compose exec vnr-matching php artisan vnr:resolve 2 "Q412548787"
+
+# AXA (Company 3)
+docker compose exec vnr-matching php artisan vnr:resolve 3 "15154184714"
+docker compose exec vnr-matching php artisan vnr:resolve 3 "15154184714-000"
+docker compose exec vnr-matching php artisan vnr:resolve 3 "99/15154184714"
+
+# Ideal (Company 4)
+docker compose exec vnr-matching php artisan vnr:resolve 4 "6674BA23"
+docker compose exec vnr-matching php artisan vnr:resolve 4 "006674BA23"
+docker compose exec vnr-matching php artisan vnr:resolve 4 "6674-BA23"
+
+# Bayerische (Company 5)
+docker compose exec vnr-matching php artisan vnr:resolve 5 "54501R784"
+docker compose exec vnr-matching php artisan vnr:resolve 5 "54501-R784"
+docker compose exec vnr-matching php artisan vnr:resolve 5 "54501784"
 ```
 
 ### Programmatische Nutzung
@@ -201,30 +212,51 @@ use App\Models\Company;
 use App\Services\VnrMatching\VnrResolver;
 
 $resolver = app(VnrResolver::class);
-$company = Company::where('slug', 'ideal-versicherung')->first();
+$company = Company::where('slug', 'haftpflichtkasse-darmstadt')->first();
 
-$user = $resolver->getUserForVnr($company, '6674-BA23');
-// → User { first_name: "Max", last_name: "Müller" }
+// Nur User zurück
+$user = $resolver->getUserForVnr($company, '654-564');
+
+// Mit matched VNR
+$vnr = $resolver->getMatchForVnr($company, '654-564');
+$vnr->number;  // "00654564"
+$vnr->user;    // User Model
 ```
 
 ### Neue Gesellschaft hinzufügen
 
-1. **Config erweitern** (`config/vnr-rules.php`):
+1. **Rule-Klasse erstellen** (`app/Services/VnrMatching/Rules/NeueGesellschaftRule.php`):
 
 ```php
-'neue-gesellschaft' => [
-    'allow_leading_zeros' => true,
-    'target_length' => 8,
-    'optional_prefix' => 'ABC',
-],
+class NeueGesellschaftRule extends AbstractCompanyRule
+{
+    public function generateCandidates(string $vnr): array
+    {
+        $vnr = $this->normalize($vnr);
+        $candidates = [$vnr];
+
+        // Varianten generieren...
+
+        return array_values(array_unique($candidates));
+    }
+}
 ```
 
-2. **Company in DB anlegen** (Seeder oder manuell):
+2. **Provider erweitern** (`CompanyVnrRulesProvider.php`):
+
+```php
+private const COMPANY_RULES = [
+    // ...
+    'neue-gesellschaft' => NeueGesellschaftRule::class,
+];
+```
+
+3. **Company in DB anlegen**:
 
 ```php
 Company::create([
     'name' => 'Neue Gesellschaft',
-    'slug' => 'neue-gesellschaft', // muss mit Config-Key übereinstimmen
+    'slug' => 'neue-gesellschaft',
 ]);
 ```
 
@@ -236,32 +268,49 @@ Company::create([
 # Alle Tests
 docker compose exec vnr-matching php artisan test
 
-# Mit Coverage
-docker compose exec vnr-matching php artisan test --coverage
+# Nur Unit-Tests (schnell, ohne DB)
+docker compose exec vnr-matching php artisan test --testsuite=Unit
 
-# Nur Feature-Tests
-docker compose exec vnr-matching php artisan test --filter=VnrResolverTest
+# Nur Feature-Tests (mit DB)
+docker compose exec vnr-matching php artisan test --testsuite=Feature
 ```
 
-### Test-Abdeckung
+### Test-Struktur
 
-- **18 Tests**, **50 Assertions**
-- Alle 5 Gesellschaften mit verschiedenen Input-Formaten
-- Edge Cases: Case-Insensitivity, Leerzeichen, Multi-Match Exception
+| Test                          | Typ     | Was wird getestet                              |
+| ----------------------------- | ------- | ---------------------------------------------- |
+| `VnrCandidateGeneratorTest`   | Unit    | Generator delegiert korrekt an Rule            |
+| `VnrMatchingCombinationsTest` | Unit    | Jede Rule generiert alle erwarteten Candidates |
+| `VnrResolverTest`             | Feature | Integration mit DB, Edge Cases                 |
 
 ### Code-Qualität
 
 ```bash
-# PHPStan (Level 5)
-docker compose run --rm composer exec phpstan -- analyse
+# PHPStan
+docker compose exec vnr-matching vendor/bin/phpstan analyse --memory-limit=256M
 
 # Pint (Code Style)
-docker compose run --rm composer exec pint -- --test
+docker compose exec vnr-matching vendor/bin/pint
+
+# Alle Quality Checks
+docker compose exec vnr-matching php artisan test && \
+docker compose exec vnr-matching vendor/bin/phpstan analyse --memory-limit=256M && \
+docker compose exec vnr-matching vendor/bin/pint --test
 ```
 
 ---
 
 ## Designentscheidungen
+
+### Warum company-spezifische Rule-Klassen?
+
+Jede Gesellschaft hat eigene Regeln, die sich teilweise gegenseitig ausschließen:
+
+- Haftpflichtkasse: `00`-Prefix und Dash schließen sich aus (kein `00654-564`)
+- AXA: Prefix und Suffix schließen sich aus
+
+Mit generischen Rules und Config wurde das schnell komplex (`skip_prefix_if_contains`, etc.).
+Eine Klasse pro Company ist explizit und verständlich.
 
 ### Warum keine Normalform in der DB?
 
@@ -269,46 +318,15 @@ Die Aufgabenstellung schließt dies explizit aus:
 
 > _"Das heißt, dass wir eine Normalform in der Datenbank für diese Aufgabe als nicht praktikabel ansehen."_
 
-In der Realität könnte eine `canonical_vnr`-Spalte sinnvoll sein, aber für diese Challenge generieren wir Kandidaten on-the-fly.
-
-### Warum Rule-Pattern statt einfache Funktionen?
-
-1. **Single Responsibility** - Jede Rule macht genau eine Transformation
-2. **Open/Closed** - Neue Formate = neue Klasse, kein Ändern bestehenden Codes
-3. **Testbarkeit** - Jede Rule ist isoliert testbar
-4. **Priority-System** - Reihenfolge ist explizit und selbst-dokumentierend
-
-### Warum kumulative Kandidaten-Generierung?
-
-Rules werden auf _alle bisherigen Kandidaten_ angewendet, nicht nur auf den Input:
-
-```
-Input: "6674-BA23"
-Nach AllowDashAfterChars: ["6674-BA23", "6674BA23"]
-Nach AllowLeadingZeros:   ["6674-BA23", "6674BA23", "06674-BA23", "006674BA23", ...]
-```
-
-So werden auch kombinierte Transformationen abgedeckt (z.B. Dash entfernen UND Nullen auffüllen).
-
-**Performance-Schutz:** Um kombinatorische Explosionen zu verhindern, ist die Kandidatenanzahl auf 50 begrenzt (`MAX_CANDIDATES`). Bei Überschreitung wird eine `RuntimeException` geworfen – ein Hinweis auf fehlerhafte Rule-Konfiguration.
-
 ### Warum AmbiguousVnrMatchException?
 
-Wenn eine VNR zu _mehreren verschiedenen Usern_ matcht, ist das ein Datenproblem. Statt stillschweigend den ersten zu nehmen, werfen wir eine Exception:
+Wenn eine VNR zu _mehreren verschiedenen Usern_ matcht, ist das ein Datenproblem:
 
 ```php
-if ($uniqueUserIds->count() > 1) {
+if ($userIds->count() > 1) {
     throw new AmbiguousVnrMatchException(...);
 }
 ```
-
-### Alternative Ansätze (nicht gewählt)
-
-| Ansatz             | Pro             | Contra                              |
-| ------------------ | --------------- | ----------------------------------- |
-| Match-Keys-Tabelle | O(1) Lookup     | Zusätzliche Tabelle, Sync-Aufwand   |
-| Normalform in DB   | Einfacher Query | Widerspricht Aufgabenstellung       |
-| Regex pro Company  | Flexibel        | Schwer wartbar, keine Kombinationen |
 
 ---
 
@@ -317,31 +335,29 @@ if ($uniqueUserIds->count() > 1) {
 ```
 app/
 ├── Console/Commands/
-│   └── VnrResolveDemo.php        # Demo-Command
+│   └── VnrResolveDemo.php
 ├── Models/
 │   ├── Company.php
-│   ├── Vnr.php
-│   └── User.php
+│   ├── User.php
+│   └── Vnr.php
 └── Services/VnrMatching/
-    ├── VnrResolver.php           # Haupt-Service
+    ├── VnrResolver.php
     ├── CompanyVnrRulesProvider.php
     ├── VnrCandidateGenerator.php
-    ├── VnrRulesFactory.php
     ├── Rules/
-    │   ├── Rule.php              # Interface
-    │   ├── AllowLeadingZeros.php
-    │   ├── AllowDashRemoval.php
-    │   ├── AllowDashAfterChars.php
-    │   ├── OptionalPrefix.php
-    │   ├── OptionalSuffix.php
-    │   └── RemoveCharacter.php
+    │   ├── AbstractCompanyRule.php
+    │   ├── HaftpflichtkasseRule.php
+    │   ├── WwkRule.php
+    │   ├── AxaRule.php
+    │   ├── IdealRule.php
+    │   └── BayerischeRule.php
     └── Exceptions/
         └── AmbiguousVnrMatchException.php
 
-config/
-└── vnr-rules.php                 # Rules pro Gesellschaft
-
 tests/
-├── Feature/VnrResolverTest.php   # Integration Tests
-└── Unit/VnrRulesFactoryTest.php  # Unit Tests
+├── Unit/
+│   ├── VnrCandidateGeneratorTest.php
+│   └── VnrMatchingCombinationsTest.php
+└── Feature/
+    └── VnrResolverTest.php
 ```

@@ -3,26 +3,36 @@
 namespace App\Services\VnrMatching;
 
 use App\Models\Company;
+use App\Services\VnrMatching\Rules\AbstractCompanyRule;
+use App\Services\VnrMatching\Rules\AxaRule;
+use App\Services\VnrMatching\Rules\BayerischeRule;
+use App\Services\VnrMatching\Rules\HaftpflichtkasseRule;
+use App\Services\VnrMatching\Rules\IdealRule;
+use App\Services\VnrMatching\Rules\WwkRule;
+use InvalidArgumentException;
 
 class CompanyVnrRulesProvider
 {
-    public function __construct(
-        private VnrRulesFactory $factory
-    ) {}
+    /** @var array<string, class-string<AbstractCompanyRule>> */
+    private const COMPANY_RULES = [
+        'haftpflichtkasse-darmstadt' => HaftpflichtkasseRule::class,
+        'wwk' => WwkRule::class,
+        'axa-versicherung' => AxaRule::class,
+        'ideal-versicherung' => IdealRule::class,
+        'die-bayerische' => BayerischeRule::class,
+    ];
 
     /**
-     * @return \App\Services\VnrMatching\Rules\AbstractRule[]
-     *
-     * @throws \InvalidArgumentException
+     * @throws InvalidArgumentException
      */
-    public function getRulesForCompany(Company $company): array
+    public function getRuleForCompany(Company $company): AbstractCompanyRule
     {
-        $config = config('vnr-rules.'.$company->slug);
+        $ruleClass = self::COMPANY_RULES[$company->slug] ?? null;
 
-        if (!$config) {
-            throw new \InvalidArgumentException("No rules for company: {$company->slug}");
+        if ($ruleClass === null) {
+            throw new InvalidArgumentException("No rule configured for company: {$company->slug}");
         }
 
-        return $this->factory->createFromConfig($config);
+        return new $ruleClass;
     }
 }

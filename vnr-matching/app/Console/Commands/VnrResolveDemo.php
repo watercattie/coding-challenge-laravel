@@ -30,7 +30,6 @@ class VnrResolveDemo extends Command
         $companyId = $this->argument('companyId');
         $inputVnr = $this->argument('inputVnr');
 
-        // Load company
         $company = Company::find($companyId);
         if (! $company) {
             $this->error("Company with ID {$companyId} not found.");
@@ -42,22 +41,24 @@ class VnrResolveDemo extends Command
         $this->newLine();
 
         try {
-            $user = $resolver->getUserForVnr($company, $inputVnr);
+            $result = $resolver->getMatchForVnr($company, $inputVnr);
 
-            if (!$user) {
+            if (! $result) {
                 $this->warn('✗ No user found for this VNR.');
+
                 return 1;
             }
 
             $this->info('✓ User found!');
+            $this->line("  Matched VNR in DB: <comment>{$result->number}</comment>");
             $this->newLine();
             $this->table(
                 ['ID', 'First Name', 'Last Name', 'Email'],
                 [[
-                    $user->id,
-                    $user->first_name,
-                    $user->last_name,
-                    $user->email,
+                    $result->user->id,
+                    $result->user->first_name,
+                    $result->user->last_name,
+                    $result->user->email,
                 ]]
             );
 

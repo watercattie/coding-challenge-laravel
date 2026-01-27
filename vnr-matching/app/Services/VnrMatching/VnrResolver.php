@@ -11,8 +11,7 @@ use Illuminate\Support\Facades\Log;
 class VnrResolver
 {
     public function __construct(
-        private CompanyVnrRulesProvider $rulesProvider,
-        private VnrCandidateGenerator $generator
+        private CompanyVnrRulesProvider $rulesProvider
     ) {}
 
     /**
@@ -20,26 +19,32 @@ class VnrResolver
      */
     public function getUserForVnr(Company $company, string $inputVnr): ?User
     {
+        return $this->getMatchForVnr($company, $inputVnr)?->user;
+    }
+
+    /**
+     * @throws AmbiguousVnrMatchException
+     */
+    public function getMatchForVnr(Company $company, string $inputVnr): ?Vnr
+    {
         Log::debug('VnrResolver: Starting resolution', [
             'company' => $company->slug,
             'input_vnr' => $inputVnr,
         ]);
 
-        $rules = $this->rulesProvider->getRulesForCompany($company);
-
-        $candidates = $this->generator->generateCandidates($rules, $inputVnr);
+        $rule = $this->rulesProvider->getRuleForCompany($company);
+        $candidates = $rule->generateCandidates($inputVnr);
 
         Log::debug('VnrResolver: Candidates generated', [
             'count' => count($candidates),
             'candidates' => $candidates,
         ]);
 
-        $userIds = Vnr::where('company_id', $company->id)
+        $vnrs = Vnr::where('company_id', $company->id)
             ->whereIn('number', $candidates)
-            ->pluck('user_id')
-            ->unique();
+            ->get();
 
-        if ($userIds->isEmpty()) {
+        if ($vnrs->isEmpty()) {
             Log::info('VnrResolver: No match found', [
                 'company' => $company->slug,
                 'input_vnr' => $inputVnr,
@@ -47,6 +52,8 @@ class VnrResolver
 
             return null;
         }
+
+        $userIds = $vnrs->pluck('user_id')->unique();
 
         if ($userIds->count() > 1) {
             Log::warning('VnrResolver: Ambiguous match - multiple users', [
@@ -60,14 +67,15 @@ class VnrResolver
             );
         }
 
-        $userId = $userIds->first();
+        $matchedVnr = $vnrs->first();
 
         Log::info('VnrResolver: Match found', [
             'company' => $company->slug,
             'input_vnr' => $inputVnr,
-            'user_id' => $userId,
+            'matched_vnr' => $matchedVnr->number,
+            'user_id' => $matchedVnr->user_id,
         ]);
 
-        return User::find($userId);
+        return $matchedVnr;
     }
 }
